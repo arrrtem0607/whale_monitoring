@@ -9,6 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+
 class UniswapV3SubgraphClient:
     """Client for querying Uniswap v3 subgraph."""
 
