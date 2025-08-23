@@ -1,0 +1,8 @@
+version: '3.8'
+services:
+  monitor:
+    build: .
+    command: python -m whale_monitoring.cli
+    env_file: .env
+    volumes:
+      - .:/app

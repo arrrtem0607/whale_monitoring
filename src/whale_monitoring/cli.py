@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import logging
+import os
+import time
+from datetime import datetime, timezone
+
+from dotenv import load_dotenv
+
+from .connectors.dexscreener import DexScreenerClient
+from .connectors.uniswap import UniswapV3SubgraphClient
+
+
+def main() -> None:
+    load_dotenv()
+
+    chain_id = os.getenv("CHAIN_ID", "ethereum")
+    ds_url = os.getenv("DEXSCREENER_BASE_URL", "https://api.dexscreener.com")
+    subgraph_url = os.getenv(
+        "UNISWAP_V3_SUBGRAPH_URL",
+        "https://api.thegraph.com/subgraphs/name/uniswap/uniswap-v3",
+    )
+    min_whale_usd = float(os.getenv("MIN_WHALE_USD", "10000"))
+    pool_min_liq_usd = float(os.getenv("POOL_MIN_LIQ_USD", "1000000"))
+    pool_top_n = int(os.getenv("POOL_TOP_N", "20"))
+
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+
+    ds_client = DexScreenerClient(ds_url)
+    logging.info("Fetching pools from DexScreener")
+    pools = ds_client.get_weth_pairs(
+        chain=chain_id, dex="uniswapv3", min_liquidity=pool_min_liq_usd, top_n=pool_top_n
+    )
+    logging.info("Pools retrieved: %d", len(pools))
+
+    pool_ids = [p["pool_id"] for p in pools]
+    since_ts = int(time.time()) - 60 * 60
+
+    uni_client = UniswapV3SubgraphClient(subgraph_url)
+    logging.info("Fetching swaps since %d", since_ts)
+    swaps = uni_client.fetch_swaps(pool_ids, since_ts, min_whale_usd)
+    logging.info("Swaps retrieved: %d", len(swaps))
+
+    for swap in swaps:
+        ts = datetime.fromtimestamp(int(swap["timestamp"]), tz=timezone.utc)
+        token0 = swap["pool"]["token0"]["symbol"]
+        token1 = swap["pool"]["token1"]["symbol"]
+        fee_tier = int(swap["pool"]["feeTier"])
+        fee_pct = fee_tier / 10000
+        amount_usd = float(swap["amountUSD"])
+        amount0 = float(swap["amount0"])
+        amount1 = float(swap["amount1"])
+        tx_hash = swap["transaction"]["id"]
+        sender = swap.get("sender") or ""
+        recipient = swap.get("recipient") or ""
+        print(
+            f"{ts:%Y-%m-%d %H:%M:%S} | {token0}/{token1} (fee {fee_pct:.2f}%) | "
+            f"${amount_usd:,.2f} | Δ0={amount0:.4f} Δ1={amount1:.4f} | tx {tx_hash} | {sender}->{recipient}"
+        )
+
+    logging.info("Done")
+
+
+if __name__ == "__main__":
+    main()
