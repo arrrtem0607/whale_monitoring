@@ -16,10 +16,12 @@ def main() -> None:
 
     chain_id = os.getenv("CHAIN_ID", "ethereum")
     ds_url = os.getenv("DEXSCREENER_BASE_URL", "https://api.dexscreener.com")
-    subgraph_url = os.getenv(
-        "UNISWAP_V3_SUBGRAPH_URL",
-        "https://api.thegraph.com/subgraphs/name/uniswap/uniswap-v3",
-    )
+    graph_gateway = os.getenv("GRAPH_GATEWAY", "https://gateway.thegraph.com/api")
+    graph_api_key = os.getenv("GRAPH_API_KEY")
+    subgraph_id = os.getenv("UNIV3_SUBGRAPH_ID")
+    if not graph_api_key or not subgraph_id:
+        raise SystemExit("GRAPH_API_KEY and UNIV3_SUBGRAPH_ID must be set")
+    subgraph_url = f"{graph_gateway}/{graph_api_key}/subgraphs/id/{subgraph_id}"
     min_whale_usd = float(os.getenv("MIN_WHALE_USD", "10000"))
     pool_min_liq_usd = float(os.getenv("POOL_MIN_LIQ_USD", "1000000"))
     pool_top_n = int(os.getenv("POOL_TOP_N", "20"))
@@ -32,9 +34,11 @@ def main() -> None:
     ds_client = DexScreenerClient(ds_url)
     logging.info("Fetching pools from DexScreener")
     pools = ds_client.get_weth_pairs(
-        chain=chain_id, dex="uniswapv3", min_liquidity=pool_min_liq_usd, top_n=pool_top_n
+        chain=chain_id, min_liquidity=pool_min_liq_usd, top_n=pool_top_n
     )
     logging.info("Pools retrieved: %d", len(pools))
+    if not pools:
+        logging.warning("No pools returned after filtering")
 
     pool_ids = [p["pool_id"] for p in pools]
     since_ts = int(time.time()) - 60 * 60

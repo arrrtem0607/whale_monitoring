@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import List, Dict
+from typing import Iterable, List, Dict
 
 import httpx
 import logging
@@ -21,7 +21,7 @@ class DexScreenerClient:
     def get_weth_pairs(
         self,
         chain: str = "ethereum",
-        dex: str = "uniswapv3",
+        dex_ids: Iterable[str] = ("uniswap",),
         min_liquidity: float = 1_000_000,
         top_n: int = 20,
     ) -> List[Dict[str, object]]:
@@ -43,13 +43,26 @@ class DexScreenerClient:
         if not isinstance(data, list):
             raise ValueError("Unexpected payload type")
 
+        dex_id_set = set(dex_ids)
+        total = len(data)
+        dex_filtered = [p for p in data if p.get("dexId") in dex_id_set]
+        label_filtered = [p for p in dex_filtered if "labels" not in p or "v3" in p.get("labels", [])]
+        liq_filtered = [
+            p
+            for p in label_filtered
+            if (p.get("liquidity", {}).get("usd") or 0) >= min_liquidity
+        ]
+        logger.debug(
+            "DexScreener pairs: total=%d dex=%d labels=%d liquidity=%d",
+            total,
+            len(dex_filtered),
+            len(label_filtered),
+            len(liq_filtered),
+        )
+
         pairs: List[Dict[str, object]] = []
-        for pair in data:
-            if pair.get("dexId") != dex:
-                continue
+        for pair in liq_filtered:
             liquidity = pair.get("liquidity", {}).get("usd") or 0
-            if liquidity < min_liquidity:
-                continue
             pairs.append(
                 {
                     "pool_id": pair["pairAddress"],
