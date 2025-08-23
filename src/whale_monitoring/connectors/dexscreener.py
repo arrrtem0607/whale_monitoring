@@ -3,6 +3,10 @@ from __future__ import annotations
 from typing import List, Dict
 
 import httpx
+import logging
+
+
+logger = logging.getLogger(__name__)
 
 
 class DexScreenerClient:
@@ -23,13 +27,24 @@ class DexScreenerClient:
     ) -> List[Dict[str, object]]:
         """Return top-N pools involving WETH filtered by liquidity and DEX."""
 
-        url = f"/latest/dex/tokens/{chain}/{self.WETH_ADDRESS}"
-        resp = self.client.get(url)
-        resp.raise_for_status()
+        url = f"/token-pairs/v1/{chain}/{self.WETH_ADDRESS}"
+        full_url = f"{self.base_url}{url}"
+        logger.debug("DexScreener URL: %s", full_url)
+        try:
+            resp = self.client.get(url)
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise RuntimeError(
+                f"DexScreener HTTP {exc.response.status_code}"
+            ) from exc
+        except httpx.RequestError as exc:
+            raise RuntimeError(f"DexScreener request error: {exc}") from exc
         data = resp.json()
+        if not isinstance(data, list):
+            raise ValueError("Unexpected payload type")
 
         pairs: List[Dict[str, object]] = []
-        for pair in data.get("pairs", []):
+        for pair in data:
             if pair.get("dexId") != dex:
                 continue
             liquidity = pair.get("liquidity", {}).get("usd") or 0
