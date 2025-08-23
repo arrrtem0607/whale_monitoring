@@ -1,27 +1,48 @@
-# Whale Monitoring
+# Whale Monitoring / Мониторинг китов
 
-Prototype service for tracking large swaps ("whales") on Uniswap v3 pools involving WETH on Ethereum.
+Monitoring large swaps ("whales") on Uniswap v3 pools with WETH on Ethereum.
 
-## Stage A: CLI
+## English Summary
+A prototype CLI tool that fetches top WETH pools from DexScreener, queries the Uniswap v3 subgraph for recent swaps above a USD threshold, and prints the swaps with wallet addresses. Configure via `.env` and run `python -m whale_monitoring.cli`.
 
-Fetches pools from DexScreener, queries recent swaps from the Uniswap v3 subgraph and prints whale trades to stdout.
+---
 
-### Usage
+# Мониторинг китов (Whale Monitoring)
 
-```bash
-pip install -e .
-cp .env.example .env  # edit if needed
-python -m whale_monitoring.cli
-```
+## Что делает этот проект?
+Эта программа следит за очень крупными сделками на децентрализованной бирже Uniswap v3. Она показывает, когда кто‑то (так называемый «кит») купил или продал много криптовалюты за один раз.
 
-The CLI requires a Graph API key and the Uniswap v3 subgraph ID. Set them in your
-`.env` file:
+## Как это работает?
+1. **Поиск подходящих пулов.** Программа обращается к сервису DexScreener и получает список пулов, где торгуется WETH (обёрнутый эфир) и достаточно высокая ликвидность.
+2. **Проверка последних сделок.** Затем она связывается с сервисом The Graph и запрашивает в субграфе Uniswap v3 последние обмены (swap), где сумма сделки превышает заданный порог (по умолчанию 10 000 USD).
+3. **Вывод сигнала.** Для каждой такой сделки на экран выводится: время, какие токены обменялись, размер сделки, адрес отправителя и получателя, а также хеш транзакции. Это и есть сигнал о движении крупного кошелька.
 
-```
-GRAPH_GATEWAY=https://gateway.thegraph.com/api
-GRAPH_API_KEY=your_key
-UNIV3_SUBGRAPH_ID=subgraph_id
-```
+## Как запустить
+1. Установите Python 3.11 или новее.
+2. Выполните в терминале:
+   ```bash
+   pip install -e .
+   cp .env.example .env
+   ```
+3. В файле `.env` впишите свой ключ `GRAPH_API_KEY` и `UNIV3_SUBGRAPH_ID` (их можно получить в [Subgraph Studio](https://thegraph.com/studio) и [Graph Explorer](https://thegraph.com/explorer/)).
+4. Запустите сканер:
+   ```bash
+   python -m whale_monitoring.cli
+   ```
 
-You can obtain an API key in [Subgraph Studio](https://thegraph.com/studio) and
-find the Uniswap v3 subgraph ID in the [Graph Explorer](https://thegraph.com/explorer/).
+## Глоссарий
+- **Адрес / Кошелёк** – уникальный номер счёта в блокчейне, откуда отправляют и куда получают монеты.
+- **DEX (децентрализованная биржа)** – площадка без центрального управления, где сделки проходят напрямую между кошельками.
+- **Пул ликвидности** – общий «котёл» двух токенов, из которого берутся монеты для обменов. Пользователи вносят туда свои монеты и получают комиссию.
+- **Uniswap v3** – популярная DEX в сети Ethereum.
+- **WETH** – «обёрнутый» эфир. Нужен, чтобы эфир (ETH) можно было использовать в смарт‑контрактах как обычный токен.
+- **The Graph / Субграф** – сервис, который быстро выдаёт данные из блокчейна. Субграф Uniswap v3 хранит историю всех сделок.
+- **Swap (обмен)** – операция, когда один токен меняют на другой.
+- **Кит** – крупный игрок, совершающий сделки на большие суммы.
+
+## Дополнительно
+Скрипт выводит сигналы в консоль. В `.env` можно указать настройки для Telegram или вебхуков, чтобы получать уведомления в другие сервисы.
+
+## Важное замечание
+Это учебный прототип. Он не хранит данные и не гарантирует точность. Используйте на собственный риск.
+
