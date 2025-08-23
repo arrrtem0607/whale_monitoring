@@ -16,12 +16,29 @@ def main() -> None:
 
     chain_id = os.getenv("CHAIN_ID", "ethereum")
     ds_url = os.getenv("DEXSCREENER_BASE_URL", "https://api.dexscreener.com")
-    graph_gateway = os.getenv("GRAPH_GATEWAY", "https://gateway.thegraph.com/api")
+    graph_gateway = os.getenv(
+        "GRAPH_GATEWAY", "https://gateway.thegraph.com/api"
+    )
     graph_api_key = os.getenv("GRAPH_API_KEY")
     subgraph_id = os.getenv("UNIV3_SUBGRAPH_ID")
     if not graph_api_key or not subgraph_id:
         raise SystemExit("GRAPH_API_KEY and UNIV3_SUBGRAPH_ID must be set")
-    subgraph_url = f"{graph_gateway}/{graph_api_key}/subgraphs/id/{subgraph_id}"
+    if len(graph_api_key) < 40:
+        logging.warning(
+            "GRAPH_API_KEY looks too short; check that a real API key was provided"
+        )
+    subgraph_id = subgraph_id.strip()
+    if " " in subgraph_id or '"' in subgraph_id or "'" in subgraph_id:
+        logging.error("UNIV3_SUBGRAPH_ID contains spaces or quotes")
+        raise SystemExit(1)
+    if not (
+        (subgraph_id.startswith("0x") and len(subgraph_id) == 34)
+        or (subgraph_id.startswith("Qm") and len(subgraph_id) == 46)
+    ):
+        logging.warning(
+            "UNIV3_SUBGRAPH_ID format unexpected; expected hex 0x.. or IPFS Qm.."
+        )
+    subgraph_url = f"{graph_gateway}/subgraphs/id/{subgraph_id}"
     min_whale_usd = float(os.getenv("MIN_WHALE_USD", "10000"))
     pool_min_liq_usd = float(os.getenv("POOL_MIN_LIQ_USD", "1000000"))
     pool_top_n = int(os.getenv("POOL_TOP_N", "20"))
@@ -38,15 +55,17 @@ def main() -> None:
     )
     logging.info("Pools retrieved: %d", len(pools))
     if not pools:
-        logging.warning("No pools returned after filtering")
+        logging.warning("Pools retrieved: 0")
 
     pool_ids = [p["pool_id"] for p in pools]
     since_ts = int(time.time()) - 60 * 60
 
-    uni_client = UniswapV3SubgraphClient(subgraph_url)
+    uni_client = UniswapV3SubgraphClient(subgraph_url, graph_api_key)
     logging.info("Fetching swaps since %d", since_ts)
     swaps = uni_client.fetch_swaps(pool_ids, since_ts, min_whale_usd)
     logging.info("Swaps retrieved: %d", len(swaps))
+    if not swaps:
+        logging.warning("Swaps retrieved: 0")
 
     for swap in swaps:
         ts = datetime.fromtimestamp(int(swap["timestamp"]), tz=timezone.utc)
