@@ -16,7 +16,11 @@ class DexScreenerClient:
 
     def __init__(self, base_url: str = "https://api.dexscreener.com") -> None:
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.Client(base_url=self.base_url, timeout=10.0)
+        self.client = httpx.Client(
+            base_url=self.base_url,
+            timeout=10.0,
+            headers={"User-Agent": "whale-monitoring/0.1 (https://github.com/arrrtem0607/whale_monitoring)"},
+        )
 
     def get_weth_pairs(
         self,
@@ -34,9 +38,13 @@ class DexScreenerClient:
             resp = self.client.get(url)
             resp.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            raise RuntimeError(
-                f"DexScreener HTTP {exc.response.status_code}"
-            ) from exc
+            status = exc.response.status_code
+            if status == 403:
+                raise RuntimeError(
+                    "DexScreener returned 403 Forbidden – the request was blocked. "
+                    "This usually means the API endpoint has changed or the IP is rate-limited."
+                ) from exc
+            raise RuntimeError(f"DexScreener HTTP {status}") from exc
         except httpx.RequestError as exc:
             raise RuntimeError(f"DexScreener request error: {exc}") from exc
         data = resp.json()
